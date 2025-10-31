@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bellezza - SCM</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- SheetJS (xlsx) for Excel Upload -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        /* Custom styles for a more professional look */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7fa; /* Lighter gray background */
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        /* Loading spinner */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #4f46e5; /* Indigo */
+            animation: spin 1s ease infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Modal transitions */
+        .modal-enter-active, .modal-leave-active {
+            transition: opacity 0.3s ease;
+        }
+        .modal-enter-from, .modal-leave-to {
+            opacity: 0;
+        }
+        .modal-content-enter-active, .modal-content-leave-active {
+            transition: all 0.3s ease-out;
+        }
+        .modal-content-enter-from, .modal-content-leave-to {
+            opacity: 0;
+            transform: translateY(-20px);
+        }
+
+        /* Notification transitions */
+        .notification-enter-active, .notification-leave-active {
+            transition: all 0.5s ease;
+        }
+        .notification-enter-from, .notification-leave-to {
+            opacity: 0;
+            transform: translateY(-30px);
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app" class="flex h-screen">
+
+        <!-- Login Screen -->
+        <template v-if="!isAuthenticated">
+            <div class="fixed inset-0 bg-gray-100 flex items-center justify-center z-50">
+                <div class="bg-white p-8 rounded-lg shadow-xl w-full max-w-sm">
+                    <h2 class="text-3xl font-bold text-center text-indigo-600 mb-6">Bellezza</h2>
+                    <form @submit.prevent="handleLogin">
+                        <div class="mb-4">
+                            <label for="username" class="block text-sm font-medium text-gray-700">Username</label>
+                            <input type="text" id="username" v-model="loginForm.username" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required>
+                        </div>
+                        <div class="mb-6">
+                            <label for="password" class="block text-sm font-medium text-gray-700">Password</label>
+                            <input type="password" id="password" v-model="loginForm.password" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required>
+                        </div>
+                        <button type="submit" class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                            Login
+                        </button>
+                        <p v-if="loginError" class="text-red-500 text-sm text-center mt-4">{{ loginError }}</p>
+                    </form>
+                </div>
+            </div>
+        </template>
+        
+        <!-- Main Application (conditionally rendered) -->
+        <template v-if="isAuthenticated">
+            <!-- Sidebar -->
+            <div class="w-64 bg-white shadow-lg h-full overflow-y-auto flex-shrink-0">
+                <div class="p-6 sticky top-0 bg-white z-10">
+                    <div class="flex items-center space-x-3">
+                        <span class="text-2xl font-bold text-indigo-600">Bellezza</span>
+                    </div>
+                </div>
+                <nav class="mt-4 px-4">
+                    <a v-for="item in navigation" :key="item.name" @click="currentView = item.view"
+                       :class="[currentView === item.view ? 'bg-indigo-50 text-indigo-600' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900', 'group flex items-center px-3 py-3 text-sm font-medium rounded-lg cursor-pointer mb-2']">
+                        <svg class="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" v-html="item.icon"></svg>
+                        {{ item.name }}
+                    </a>
+                </nav>
+            </div>
+
+            <!-- Main content -->
+            <main class="flex-1 overflow-x-hidden overflow-y-auto bg-gray-100">
+                <div class="container mx-auto px-6 py-8">
+                    <!-- Loading Indicator -->
+                    <div v-if="isLoading" class="flex justify-center items-center h-64">
+                        <div class="spinner"></div>
+                    </div>
+
+                    <!-- Content (conditionally rendered) -->
+                    <div v-if="!isLoading">
+
+                        <!-- Dashboard -->
+                        <div v-if="currentView === 'dashboard'">
+                            <h3 class="text-3xl font-medium text-gray-700">Dashboard</h3>
+                            <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <!-- Sales Orders -->
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">New Orders</h4>
+                                    <p class="text-3xl font-bold text-blue-600 mt-2">{{ getSalesOrdersByStatus('New Order').length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Approved Orders</h4>
+                                    <p class="text-3xl font-bold text-cyan-600 mt-2">{{ getSalesOrdersByStatus('Approved').length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Dispatched Orders</h4>
+                                    <p class="text-3xl font-bold text-yellow-600 mt-2">{{ getSalesOrdersByStatus('Dispatched').length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Delivered Orders</h4>
+                                    <p class="text-3xl font-bold text-green-600 mt-2">{{ getSalesOrdersByStatus('Delivered').length }}</p>
+                                </div>
+                                <!-- Other Metrics -->
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Total Products</h4>
+                                    <p class="text-3xl font-bold text-indigo-600 mt-2">{{ products.length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Stock Items</h4>
+                                    <p class="text-3xl font-bold text-indigo-600 mt-2">{{ stockLevels.length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Clients</h4>
+                                    <p class="text-3xl font-bold text-indigo-600 mt-2">{{ contacts.filter(c => c.type === 'Client').length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Suppliers</h4>
+                                    <p class="text-3xl font-bold text-indigo-600 mt-2">{{ contacts.filter(c => c.type === 'Supplier').length }}</p>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-lg font-semibold text-gray-800">Warehouses</h4>
+                                    <p class="text-3xl font-bold text-indigo-600 mt-2">{{ warehouses.length }}</p>
+                                </div>
+                            </div>
+                            
+                            <!-- Dashboard Filters -->
+                            <div class="mt-8 bg-white p-6 rounded-lg shadow-lg">
+                                <h3 class="text-xl font-semibold text-gray-700 mb-4">Stock Overview</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                                    <input type="text" v-model="filterName" placeholder="Filter by Product Name..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterComposition" placeholder="Filter by Composition..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterBrand" placeholder="Filter by Brand..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterProductNumber" placeholder="Filter by Product No..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <!-- Dashboard Table -->
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Name</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Brand</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Prod. No.</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Composition</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Warehouse</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rack</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity (m)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200 bg-white">
+                                            <tr v-for="stock in filteredStockLevels" :key="stock.id">
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ stock.sku }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ getProductName(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getProductBrand(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getProductNumber(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getProductComposition(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getWarehouseName(stock.warehouseId) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getRackName(stock.rackId) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{{ formatCurrency(stock.quantity) }}</td>
+                                            </tr>
+                                            <tr v-if="filteredStockLevels.length === 0">
+                                                <td colspan="8" class="px-6 py-4 text-center text-gray-500">No stock levels match filters.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Contacts -->
+                        <div v-if="currentView === 'contacts'">
+                            <h3 class="text-3xl font-medium text-gray-700 mb-6">Contact Management</h3>
+                            
+                            <!-- Add Contact Form -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Add New Contact</h4>
+                                <form @submit.prevent="handleAddContact" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    <input type="text" v-model="contactForm.name" placeholder="Name" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <input type="text" v-model="contactForm.address" placeholder="Address" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="contactForm.phone" placeholder="Phone Number" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="contactForm.gst" placeholder="GST Number" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="contactForm.pincode" placeholder="Pincode" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="contactForm.state" placeholder="State" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="contactForm.country" placeholder="Country" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    
+                                    <select v-model="contactForm.type" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                        <option value="" disabled>Select Contact Type</option>
+                                        <option value="Client">Client</option>
+                                        <option value="Supplier">Supplier</option>
+                                    </select>
+                                    <select v-model="contactForm.salePriceType" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                        <option value="" disabled>Select Sale Price Type</option>
+                                        <option value="MRP">MRP</option>
+                                        <option value="Wholesale Price">Wholesale Price</option>
+                                    </select>
+                                    <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition duration-300 lg:col-start-3">Add Contact</button>
+                                </form>
+                            </div>
+
+                            <!-- Batch Contact Upload -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Batch Contact Upload</h4>
+                                <p class="text-sm text-gray-600 mb-2">Upload an Excel file (.xlsx, .xls, .csv) with columns: `name` (required), `type` (required, "Client" or "Supplier"), `address`, `phone`, `gst`, `pincode`, `state`, `country`, `salePriceType` ("MRP" or "Wholesale Price").</p>
+                                <input type="file" @change="handleContactFileUpload" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" accept=".xlsx, .xls, .csv">
+                            </div>
+
+                            <!-- Contacts List -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">All Contacts</h4>
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Address</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Phone</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GST</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pincode</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">State</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Country</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price Type</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200 bg-white">
+                                            <tr v-for="contact in contacts" :key="contact.id">
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ contact.name }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.type }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.address }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.phone }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.gst }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.pincode }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.state }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.country }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ contact.salePriceType }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                                    <button @click="confirmDelete('contact', contact.id, contact.name)" class="text-red-600 hover:text-red-900 font-medium">Delete</button>
+                                                </td>
+                                            </tr>
+                                            <tr v-if="contacts.length === 0">
+                                                <td colspan="10" class="px-6 py-4 text-center text-gray-500">No contacts found.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Warehouses -->
+                        <div v-if="currentView === 'warehouses'">
+                            <h3 class="text-3xl font-medium text-gray-700 mb-6">Warehouse Management</h3>
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                
+                                <!-- Warehouse List & Add Form -->
+                                <div class="bg-white p-6 rounded-lg shadow-lg">
+                                    <h4 class="text-xl font-semibold text-gray-800 mb-4">Add New Warehouse</h4>
+                                    <form @submit.prevent="handleAddWarehouse" class="flex gap-4">
+                                        <input type="text" v-model="warehouseForm.name" placeholder="Warehouse Name" class="flex-grow px-4 py-2 border rounded-lg shadow-sm" required>
+                                        <button type="submit" class="bg-indigo-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition duration-300">Add</button>
+                                    </form>
+                                    
+                                    <h4 class="text-xl font-semibold text-gray-800 mt-8 mb-4">All Warehouses</h4>
+                                    <ul class="divide-y divide-gray-200">
+                                        <li v-for="warehouse in warehouses" :key="warehouse.id" @click="selectWarehouse(warehouse)" 
+                                            :class="{'bg-indigo-50': selectedWarehouse && selectedWarehouse.id === warehouse.id}"
+                                            class="py-3 px-2 flex justify-between items-center cursor-pointer hover:bg-gray-50 rounded-lg">
+                                            <span class="text-sm font-medium text-gray-900">{{ warehouse.name }} (ID: {{ warehouse.id }})</span>
+                                            <svg class="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+                                        </li>
+                                        <li v-if="warehouses.length === 0" class="py-3 text-center text-gray-500">No warehouses found.</li>
+                                    </ul>
+                                </div>
+
+                                <!-- Rack Management (for selected warehouse) -->
+                                <div class="bg-white p-6 rounded-lg shadow-lg" v-if="selectedWarehouse">
+                                    <h4 class="text-xl font-semibold text-gray-800 mb-4">Manage Racks for: <span class="text-indigo-600">{{ selectedWarehouse.name }}</span></h4>
+                                    
+                                    <form @submit.prevent="handleAddRack" class="flex gap-4">
+                                        <input type="text" v-model="rackForm.name" placeholder="New Rack Name (e.g., A-01)" class="flex-grow px-4 py-2 border rounded-lg shadow-sm" required>
+                                        <button type="submit" class="bg-blue-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-blue-700 transition duration-300">Add Rack</button>
+                                    </form>
+
+                                    <h4 class="text-xl font-semibold text-gray-800 mt-8 mb-4">Racks in this Warehouse</h4>
+                                    <ul class="divide-y divide-gray-200">
+                                        <li v-for="rack in selectedWarehouseRacks" :key="rack.id" class="py-3 px-2 flex justify-between items-center">
+                                            <span class="text-sm font-medium text-gray-900">{{ rack.name }} (ID: {{ rack.id }})</span>
+                                            <button @click="confirmDelete('rack', rack.id, rack.name)" class="text-red-600 hover:text-red-900 text-sm font-medium">Delete</button>
+                                        </li>
+                                        <li v-if="selectedWarehouseRacks.length === 0" class="py-3 text-center text-gray-500">No racks found for this warehouse.</li>
+                                    </ul>
+                                </div>
+                                <div class="bg-white p-6 rounded-lg shadow-lg flex items-center justify-center text-gray-500" v-else>
+                                    <p>Select a warehouse to manage its racks.</p>
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <!-- Products -->
+                        <div v-if="currentView === 'products'">
+                            <h3 class="text-3xl font-medium text-gray-700 mb-6">Master Product List</h3>
+                            
+                            <!-- Add Product Form -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Add Master Product</h4>
+                                <form @submit.prevent="handleAddProduct" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    <input type="text" v-model="productForm.sku" placeholder="SKU (Unique)" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <input type="text" v-model="productForm.name" placeholder="Product Name" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <input type="text" v-model="productForm.brand" placeholder="Brand" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="productForm.productNumber" placeholder="Product Number" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="productForm.colourNumber" placeholder="Colour Number" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <input type="text" v-model="productForm.composition" placeholder="Composition" class="px-4 py-2 border rounded-lg shadow-sm">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700">Wholesale Price</label>
+                                        <input type="number" step="0.01" v-model.number="productForm.wholesalePrice" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" required>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700">MRP</label>
+                                        <input type="number" step="0.01" v-model.number="productForm.mrp" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" required>
+                                    </div>
+                                    <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition duration-300 self-end">Add Product</button>
+                                </form>
+                            </div>
+
+                            <!-- Batch Product Upload -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Batch Product Upload</h4>
+                                <p class="text-sm text-gray-600 mb-2">Upload an Excel file (.xlsx, .xls, .csv) with columns: `sku` (required), `name`, `brand`, `productNumber`, `colourNumber`, `composition`, `wholesalePrice`, `mrp`.</p>
+                                <input type="file" @change="handleProductFileUpload" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" accept=".xlsx, .xls, .csv">
+                            </div>
+
+                            <!-- Products List -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">All Products</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                                    <input type="text" v-model="filterName" placeholder="Filter by Name..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterComposition" placeholder="Filter by Composition..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterBrand" placeholder="Filter by Brand..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterProductNumber" placeholder="Filter by Product No..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Brand</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Prod. No.</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Colour No.</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Composition</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wholesale Price</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">MRP</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200 bg-white">
+                                            <tr v-for="product in filteredProducts" :key="product.id">
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ product.sku }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ product.name }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ product.brand }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ product.productNumber }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ product.colourNumber }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ product.composition }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatCurrency(product.wholesalePrice) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatCurrency(product.mrp) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                                    <button @click="confirmDelete('product', product.id, product.name)" class="text-red-600 hover:text-red-900 font-medium">Delete</button>
+                                                </td>
+                                            </tr>
+                                            <tr v-if="filteredProducts.length === 0">
+                                                <td colspan="9" class="px-6 py-4 text-center text-gray-500">No products match filters.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Stock Levels -->
+                        <div v-if="currentView === 'stock'">
+                            <h3 class="text-3xl font-medium text-gray-700 mb-6">Stock Management</h3>
+                            
+                            <!-- Add Stock Form -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Add/Update Stock</h4>
+                                <form @submit.prevent="handleAddStock" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                                    <select v-model="stockForm.warehouseId" @change="stockForm.rackId = ''" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                        <option value="" disabled>Select Warehouse</option>
+                                        <option v-for="warehouse in warehouses" :value="warehouse.id" :key="warehouse.id">{{ warehouse.name }}</option>
+                                    </select>
+                                    
+                                    <select v-model="stockForm.rackId" class="px-4 py-2 border rounded-lg shadow-sm" required :disabled="!stockForm.warehouseId">
+                                        <option value="" disabled>Select Rack</option>
+                                        <option v-for="rack in stockFormRacks" :value="rack.id" :key="rack.id">{{ rack.name }}</option>
+                                    </select>
+                                    
+                                    <select v-model="stockForm.sku" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                        <option value="" disabled>Select Product (SKU)</option>
+                                        <option v-for="product in products" :value="product.sku" :key="product.id">{{ product.brand }} - {{ product.name }} ({{ product.sku }})</option>
+                                    </select>
+                                    
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700">Quantity (metres)</label>
+                                        <input type="number" step="0.01" v-model.number="stockForm.quantity" placeholder="Quantity (m)" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" required>
+                                    </div>
+                                    
+                                    <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition duration-300 self-end">Add/Update Stock</button>
+                                </form>
+                            </div>
+
+                            <!-- Batch Stock Upload -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Batch Stock Upload</h4>
+                                <p class="text-sm text-gray-600 mb-2">Upload an Excel file (.xlsx, .xls, .csv) with columns: `sku` (required), `warehouseId` (required), `rackId` (required), `quantity` (required).</p>
+                                <p class="text-xs text-gray-500 mb-2">Find Warehouse/Rack IDs on the 'Warehouses' page.</p>
+                                <input type="file" @change="handleStockFileUpload" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" accept=".xlsx, .xls, .csv">
+                            </div>
+
+                            <!-- Stock List -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg">
+                                <h4 class="text-xl font-semibold text-gray-800 mb-4">Current Stock Levels</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                                    <input type="text" v-model="filterName" placeholder="Filter by Name..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterComposition" placeholder="Filter by Composition..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterBrand" placeholder="Filter by Brand..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <input type="text" v-model="filterProductNumber" placeholder="Filter by Product No..." class="w-full px-4 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Name</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Brand</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Prod. No.</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Composition</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Warehouse</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rack</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity (m)</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200 bg-white">
+                                            <tr v-for="stock in filteredStockLevels" :key="stock.id">
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ stock.sku }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ getProductName(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getProductBrand(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getProductNumber(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getProductComposition(stock.sku) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getWarehouseName(stock.warehouseId) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getRackName(stock.rackId) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{{ formatCurrency(stock.quantity) }}</td>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                                    <button @click="confirmDelete('stock', stock.id, getProductName(stock.sku))" class="text-red-600 hover:text-red-900 font-medium">Delete</button>
+                                                </td>
+                                            </tr>
+                                            <tr v-if="filteredStockLevels.length === 0">
+                                                <td colspan="9" class="px-6 py-4 text-center text-gray-500">No stock levels match filters.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sales Orders -->
+                        <div v-if="currentView === 'salesOrders'">
+                            <div class="flex justify-between items-center mb-6">
+                                <h3 class="text-3xl font-medium text-gray-700">Sales Orders</h3>
+                                <button @click="openSalesOrderModal" class="bg-indigo-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition duration-300">
+                                    Create New Sales Order
+                                </button>
+                            </div>
+                            
+                            <!-- Tabs -->
+                            <div class="mb-6">
+                                <div class="border-b border-gray-200">
+                                    <nav class="-mb-px flex space-x-8" aria-label="Tabs">
+                                        <a v-for="tab in salesOrderTabs" :key="tab.name" @click="currentSalesOrderTab = tab.status"
+                                           :class="[currentSalesOrderTab === tab.status ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300', 'whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm cursor-pointer']">
+                                            {{ tab.name }} ({{ getSalesOrdersByStatus(tab.status).length }})
+                                        </a>
+                                    </nav>
+                                </div>
+                            </div>
+
+                            <!-- Orders List -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg">
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Warehouse</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200 bg-white">
+                                            <template v-for="order in getSalesOrdersByStatus(currentSalesOrderTab)" :key="order.id">
+                                                <tr @click="order.expanded = !order.expanded" class="cursor-pointer hover:bg-gray-50">
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ order.id.slice(0, 8) }}...</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ new Date(order.createdAt).toLocaleDateString() }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ getContactName(order.contactId) }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getWarehouseName(order.warehouseId) }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{{ formatCurrency(order.totalAmount) }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm space-x-2">
+                                                        <button v-if="order.status === 'New Order'" @click.stop="approveSalesOrder(order)" class="bg-green-500 text-white py-1 px-3 rounded-md text-xs hover:bg-green-600">Approve</button>
+                                                        <button v-if="order.status === 'Approved'" @click.stop="updateSalesOrderStatus(order.id, 'Dispatched')" class="bg-yellow-500 text-white py-1 px-3 rounded-md text-xs hover:bg-yellow-600">Dispatch</button>
+                                                        <button v-if="order.status === 'Dispatched'" @click.stop="updateSalesOrderStatus(order.id, 'Delivered')" class="bg-blue-500 text-white py-1 px-3 rounded-md text-xs hover:bg-blue-600">Deliver</button>
+                                                        <button v-if="order.status === 'New Order'" @click.stop="confirmDelete('salesOrder', order.id, order.id)" class="text-red-600 hover:text-red-900 font-medium text-xs">Delete</button>
+                                                    </td>
+                                                </tr>
+                                                <!-- Expanded Row -->
+                                                <tr v-if="order.expanded">
+                                                    <td colspan="6" class="p-4 bg-gray-50">
+                                                        <h5 class="text-md font-semibold mb-2">Order Items:</h5>
+                                                        <ul class="divide-y divide-gray-200">
+                                                            <li v-for="item in order.items" :key="item.sku" class="py-2 grid grid-cols-4 gap-4">
+                                                                <span class="text-sm"><strong>Product:</strong> {{ item.brand }} - {{ item.name }} ({{ item.sku }})</span>
+                                                                <span class="text-sm"><strong>Rack:</strong> {{ getRackName(item.rackId) }}</span>
+                                                                <span class="text-sm"><strong>Qty:</strong> {{ formatCurrency(item.quantity) }} m</span>
+                                                                <span class="text-sm"><strong>Price:</strong> {{ formatCurrency(item.salePrice) }} /m</span>
+                                                            </li>
+                                                        </ul>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                            <tr v-if="getSalesOrdersByStatus(currentSalesOrderTab).length === 0">
+                                                <td colspan="6" class="px-6 py-4 text-center text-gray-500">No orders in this category.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Purchase Orders -->
+                        <div v-if="currentView === 'purchaseOrders'">
+                            <div class="flex justify-between items-center mb-6">
+                                <h3 class="text-3xl font-medium text-gray-700">Purchase Orders</h3>
+                                <button @click="openPurchaseOrderModal" class="bg-blue-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-blue-700 transition duration-300">
+                                    Create New Purchase Order
+                                </button>
+                            </div>
+
+                            <!-- Tabs -->
+                            <div class="mb-6">
+                                <div class="border-b border-gray-200">
+                                    <nav class="-mb-px flex space-x-8" aria-label="Tabs">
+                                        <a v-for="tab in purchaseOrderTabs" :key="tab.name" @click="currentPurchaseOrderTab = tab.status"
+                                           :class="[currentPurchaseOrderTab === tab.status ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300', 'whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm cursor-pointer']">
+                                            {{ tab.name }} ({{ getPurchaseOrdersByStatus(tab.status).length }})
+                                        </a>
+                                    </nav>
+                                </div>
+                            </div>
+
+                            <!-- PO List -->
+                            <div class="bg-white p-6 rounded-lg shadow-lg">
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Supplier</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Warehouse</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200 bg-white">
+                                            <template v-for="order in getPurchaseOrdersByStatus(currentPurchaseOrderTab)" :key="order.id">
+                                                <tr @click="order.expanded = !order.expanded" class="cursor-pointer hover:bg-gray-50">
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ order.id.slice(0, 8) }}...</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ new Date(order.createdAt).toLocaleDateString() }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ getContactName(order.contactId) }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ getWarehouseName(order.warehouseId) }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{{ formatCurrency(order.totalAmount) }}</td>
+                                                    <td class="px-6 py-4 whitespace-nowrap text-sm space-x-2">
+                                                        <button v-if="order.status === 'Pending'" @click.stop="receivePurchaseOrder(order)" class="bg-green-500 text-white py-1 px-3 rounded-md text-xs hover:bg-green-600">Receive Stock</button>
+                                                        <button v-if="order.status === 'Pending'" @click.stop="confirmDelete('purchaseOrder', order.id, order.id)" class="text-red-600 hover:text-red-900 font-medium text-xs">Delete</button>
+                                                    </td>
+                                                </tr>
+                                                <!-- Expanded Row -->
+                                                <tr v-if="order.expanded">
+                                                    <td colspan="6" class="p-4 bg-gray-50">
+                                                        <h5 class="text-md font-semibold mb-2">Order Items:</h5>
+                                                        <ul class="divide-y divide-gray-200">
+                                                            <li v-for="item in order.items" :key="item.sku" class="py-2 grid grid-cols-4 gap-4">
+                                                                <span class="text-sm"><strong>Product:</strong> {{ item.brand }} - {{ item.name }} ({{ item.sku }})</span>
+                                                                <span class="text-sm"><strong>Rack:</strong> {{ getRackName(item.rackId) }}</span>
+                                                                <span class="text-sm"><strong>Qty:</strong> {{ formatCurrency(item.quantity) }} m</span>
+                                                                <span class="text-sm"><strong>Cost:</strong> {{ formatCurrency(item.purchasePrice) }} /m</span>
+                                                            </li>
+                                                        </ul>
+                                                    </td>
+Two-thirds                 </tr>
+                                            </template>
+                                            <tr v-if="getPurchaseOrdersByStatus(currentPurchaseOrderTab).length === 0">
+                                                <td colspan="6" class="px-6 py-4 text-center text-gray-500">No orders in this category.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </main>
+        </template>
+        
+        <!-- Notification -->
+        <transition name="notification">
+            <div v-if="notification.show" :class="notification.type === 'success' ? 'bg-green-500' : 'bg-red-500'" 
+                 class="fixed top-5 right-5 text-white py-3 px-6 rounded-lg shadow-lg z-50">
+                {{ notification.message }}
+            </div>
+        </transition>
+
+        <!-- Delete Confirmation Modal -->
+        <transition name="modal">
+            <div v-if="deleteConfirmation.show" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-40">
+                <transition name="modal-content">
+                    <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+                        <h3 class="text-xl font-bold text-gray-900 mb-4">Confirm Deletion</h3>
+                        <p class="text-gray-600 mb-6">
+                            Are you sure you want to delete this {{ deleteConfirmation.type }}?
+                            <br>
+                            <strong class="text-indigo-600">{{ deleteConfirmation.itemName }}</strong>
+                            <br>
+                            <span v-if="deleteConfirmation.safeguard" class="text-red-600 font-semibold mt-2 block">{{ deleteConfirmation.safeguard }}</span>
+                            <span v-else class="text-gray-600 font-semibold mt-2 block">This action cannot be undone.</span>
+                        </p>
+                        <div class="flex justify-end space-x-4">
+                            <button @click="deleteConfirmation.show = false" class="py-2 px-4 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">
+                                Cancel
+                            </button>
+                            <button @click="executeDelete" 
+                                    :disabled="deleteConfirmation.safeguard"
+                                    class="py-2 px-4 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:bg-gray-400 disabled:cursor-not-allowed">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </transition>
+            </div>
+        </transition>
+
+        <!-- Sales Order Modal -->
+        <transition name="modal">
+            <div v-if="showSalesOrderModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-40">
+                <transition name="modal-content">
+                    <form @submit.prevent="handleCreateSO" class="bg-white rounded-lg shadow-xl w-full max-w-2xl">
+                        <div class="p-6">
+                            <h3 class="text-xl font-bold text-gray-900 mb-6">Create New Sales Order</h3>
+                            
+                            <!-- Header -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                                <select v-model="soForm.contactId" @change="soForm.items = []" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <option value="" disabled>Select Client</option>
+                                    <option v-for="client in clients" :value="client.id" :key="client.id">{{ client.name }}</option>
+                                </select>
+                                <select v-model="soForm.warehouseId" @change="soForm.items = []" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <option value="" disabled>Ship From Warehouse</option>
+                                    <option v-for="warehouse in warehouses" :value="warehouse.id" :key="warehouse.id">{{ warehouse.name }}</option>
+                                </select>
+                            </div>
+
+                            <!-- Add Item Form -->
+                            <div class="border-t border-b border-gray-200 py-6 mb-6">
+                                <h4 class="text-lg font-semibold text-gray-800 mb-4">Add Products</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <select v-model="soForm.selectedStockId" class="col-span-2 px-4 py-2 border rounded-lg shadow-sm" :disabled="!soForm.warehouseId || !soForm.contactId">
+                                        <option value="" disabled>Select Product from Stock...</option>
+                                        <option v-for="stock in availableStockForSO" :value="stock.id" :key="stock.id">
+                                            {{ stock.productBrand }} - {{ stock.productName }} ({{ stock.sku }}) - Rack: {{ stock.rackName }} - (Avail: {{ formatCurrency(stock.quantity) }} m)
+                                        </option>
+                                    </select>
+                                    <input type="number" step="0.01" v-model.number="soForm.selectedQty" placeholder="Qty (m)" class="px-4 py-2 border rounded-lg shadow-sm" :disabled="!soForm.selectedStockId">
+                                </div>
+                                <button @click.prevent="addProductToSO" class="mt-4 bg-blue-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-blue-700 transition duration-300" :disabled="!soForm.selectedStockId || !soForm.selectedQty > 0">
+                                    Add Item
+                                </button>
+                            </div>
+
+                            <!-- Items List -->
+                            <div>
+                                <h4 class="text-lg font-semibold text-gray-800 mb-4">Order Items</h4>
+                                <div class="max-h-60 overflow-y-auto">
+                                    <div v-for="(item, index) in soForm.items" :key="index" class="grid grid-cols-5 gap-4 items-center mb-4 p-4 bg-gray-50 rounded-lg">
+                                        <div class="col-span-2">
+                                            <p class="font-medium text-gray-900">{{ item.brand }} - {{ item.name }} ({{ item.sku }})</p>
+                                            <p class="text-sm text-gray-500">Rack: {{ getRackName(item.rackId) }}</p>
+                                        </div>
+                                        <input type="number" step="0.01" v-model.number="item.quantity" @change="updateSOTotal(index)" class="px-2 py-1 border rounded-md shadow-sm w-full">
+                                        <input type="number" step="0.01" v-model.number="item.salePrice" @change="updateSOTotal(index)" class="px-2 py-1 border rounded-md shadow-sm w-full">
+                                        <div class="flex justify-between items-center">
+                                            <span class="font-medium text-gray-900">{{ formatCurrency(item.total) }}</span>
+                                            <button @click.prevent="removeSOItem(index)" class="text-red-500 hover:text-red-700">
+                                                <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p v-if="soForm.items.length === 0" class="text-center text-gray-500">No items added to this order.</p>
+                                </div>
+                                <!-- Order Total -->
+                                <div class="text-right font-bold text-xl text-gray-900 mt-6">
+                                    Total: {{ formatCurrency(soFormTotal) }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Footer -->
+                        <div class="bg-gray-50 px-6 py-4 flex justify-end space-x-4">
+                            <button type="button" @click="showSalesOrderModal = false" class="py-2 px-4 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">
+                                Cancel
+                            </button>
+                            <button type="submit" class="py-2 px-4 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                                Create Order
+                            </button>
+                        </div>
+                    </form>
+                </transition>
+            </div>
+        </transition>
+
+        <!-- Purchase Order Modal -->
+        <transition name="modal">
+            <div v-if="showPurchaseOrderModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-40">
+                <transition name="modal-content">
+                    <form @submit.prevent="handleCreatePO" class="bg-white rounded-lg shadow-xl w-full max-w-2xl">
+                        <div class="p-6">
+                            <h3 class="text-xl font-bold text-gray-900 mb-6">Create New Purchase Order</h3>
+                            
+                            <!-- Header -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                                <select v-model="poForm.contactId" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <option value="" disabled>Select Supplier</option>
+                                    <option v-for="supplier in suppliers" :value="supplier.id" :key="supplier.id">{{ supplier.name }}</option>
+                                </select>
+                                <select v-model="poForm.warehouseId" @change="poForm.items = []" class="px-4 py-2 border rounded-lg shadow-sm" required>
+                                    <option value="" disabled>Deliver to Warehouse</option>
+                                    <option v-for="warehouse in warehouses" :value="warehouse.id" :key="warehouse.id">{{ warehouse.name }}</option>
+                                </select>
+                            </div>
+
+                            <!-- Add Item Form -->
+                            <div class="border-t border-b border-gray-200 py-6 mb-6">
+                                <h4 class="text-lg font-semibold text-gray-800 mb-4">Add Products</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                    <select v-model="poForm.selectedSku" class="col-span-2 px-4 py-2 border rounded-lg shadow-sm" :disabled="!poForm.warehouseId">
+                                        <option value="" disabled>Select Product...</option>
+                                        <option v-for="product in products" :value="product.sku" :key="product.id">
+                                            {{ product.brand }} - {{ product.name }} ({{ product.sku }})
+                                        </option>
+                                    </select>
+                                    <select v-model="poForm.selectedRackId" class="px-4 py-2 border rounded-lg shadow-sm" :disabled="!poForm.warehouseId">
+                                        <option value="" disabled>Select Rack...</option>
+                                        <option v-for="rack in availableRacksForPO" :value="rack.id" :key="rack.id">
+                                            {{ rack.name }}
+                                        </option>
+                                    </select>
+                                    <input type="number" step="0.01" v-model.number="poForm.selectedQty" placeholder="Qty (m)" class="px-4 py-2 border rounded-lg shadow-sm" :disabled="!poForm.selectedSku">
+                                </div>
+                                <button @click.prevent="addProductToPO" class="mt-4 bg-blue-600 text-white py-2 px-4 rounded-lg shadow-md hover:bg-blue-700 transition duration-300" :disabled="!poForm.selectedSku || !poForm.selectedRackId || !poForm.selectedQty > 0">
+                                    Add Item
+                                </button>
+                            </div>
+
+                            <!-- Items List -->
+                            <div>
+                                <h4 class="text-lg font-semibold text-gray-800 mb-4">Order Items</h4>
+                                <div class="max-h-60 overflow-y-auto">
+                                    <div v-for="(item, index) in poForm.items" :key="index" class="grid grid-cols-5 gap-4 items-center mb-4 p-4 bg-gray-50 rounded-lg">
+                                        <div class="col-span-2">
+                                            <p class="font-medium text-gray-900">{{ item.brand }} - {{ item.name }} ({{ item.sku }})</p>
+                                            <p class="text-sm text-gray-500">Rack: {{ getRackName(item.rackId) }}</p>
+                                        </div>
+                                        <input type="number" step="0.01" v-model.number="item.quantity" @change="updatePOTotal(index)" class="px-2 py-1 border rounded-md shadow-sm w-full">
+                                        <input type="number" step="0.01" v-model.number="item.purchasePrice" @change="updatePOTotal(index)" class="px-2 py-1 border rounded-md shadow-sm w-full">
+                                        <div class="flex justify-between items-center">
+                                            <span class="font-medium text-gray-900">{{ formatCurrency(item.total) }}</span>
+                                            <button @click.prevent="removePOItem(index)" class="text-red-500 hover:text-red-700">
+                                                <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p v-if="poForm.items.length === 0" class="text-center text-gray-500">No items added to this order.</p>
+                                </div>
+                                <!-- Order Total -->
+                                <div class="text-right font-bold text-xl text-gray-900 mt-6">
+                                    Total: {{ formatCurrency(poFormTotal) }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Footer -->
+                        <div class="bg-gray-50 px-6 py-4 flex justify-end space-x-4">
+                            <button type="button" @click="showPurchaseOrderModal = false" class="py-2 px-4 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">
+                                Cancel
+                            </button>
+                            <button type="submit" class="py-2 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                                Create Order
+                            </button>
+                        </div>
+                    </form>
+                </transition>
+            </div>
+        </transition>
+
+    </div>
+
+    <!-- Firebase -->
+    <script type="module">
+        import { initializeApp, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            signInAnonymously, 
+            signInWithCustomToken,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            getDoc, 
+            addDoc, 
+            setDoc, 
+            updateDoc, 
+            deleteDoc, 
+            onSnapshot, 
+            collection, 
+            query, 
+            where,
+            runTransaction,
+            writeBatch,
+            getDocs
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- App Config ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+
+        // --- Initialize Firebase ---
+        let app, auth, db;
+        try {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+            setLogLevel('debug'); // Use 'debug' for detailed logs
+        } catch (e) {
+            console.error("Firebase initialization error:", e);
+        }
+
+        // --- Vue App ---
+        const { createApp, ref, reactive, onMounted, computed, watch } = Vue;
+
+        createApp({
+            setup() {
+                // --- State ---
+                const isLoading = ref(true);
+                const isAuthenticated = ref(false);
+                const loginForm = reactive({ username: '', password: '' });
+                const loginError = ref('');
+                
+                const currentView = ref('dashboard');
+                const userId = ref(null);
+                
+                const navigation = [
+                    { name: 'Dashboard', view: 'dashboard', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6-4a1 1 0 001-1v-1a1 1 0 10-2 0v1a1 1 0 001 1zm5 0a1 1 0 001-1v-1a1 1 0 10-2 0v1a1 1 0 001 1z" />' },
+                    { name: 'Sales Orders', view: 'salesOrders', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />' },
+                    { name: 'Purchase Orders', view: 'purchaseOrders', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />' },
+                    { name: 'Stock Levels', view: 'stock', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7l8-4 8 4m-8 4v10" />' },
+                    { name: 'Products', view: 'products', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7A2 2 0 0120 12v7a2 2 0 01-2 2H6a2 2 0 01-2 2V9c0-1.1.9-2 2-2z" />' },
+                    { name: 'Warehouses', view: 'warehouses', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />' },
+                    { name: 'Contacts', view: 'contacts', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />' },
+                ];
+
+                const contacts = ref([]);
+                const contactForm = reactive({ name: '', address: '', phone: '', gst: '', pincode: '', state: '', country: '', type: '', salePriceType: '' });
+                const clients = computed(() => contacts.value.filter(c => c.type === 'Client'));
+                const suppliers = computed(() => contacts.value.filter(c => c.type === 'Supplier'));
+
+                const warehouses = ref([]);
+                const warehouseForm = reactive({ name: '' });
+                
+                const racks = ref([]);
+                const rackForm = reactive({ name: '' });
+                const selectedWarehouse = ref(null);
+                const selectedWarehouseRacks = computed(() => {
+                    if (!selectedWarehouse.value) return [];
+                    return racks.value.filter(r => r.warehouseId === selectedWarehouse.value.id);
+                });
+
+                const products = ref([]);
+                const productForm = reactive({ 
+                    sku: '', 
+                    name: '', 
+                    brand: '',
+                    productNumber: '',
+                    colourNumber: '',
+                    composition: '', 
+                    wholesalePrice: 0, 
+                    mrp: 0 
+                });
+
+                const stockLevels = ref([]);
+                const stockForm = reactive({ warehouseId: '', rackId: '', sku: '', quantity: 0 });
+                const stockFormRacks = computed(() => {
+                    if (!stockForm.warehouseId) return [];
+                    return racks.value.filter(r => r.warehouseId === stockForm.warehouseId);
+                });
+
+                const salesOrders = ref([]);
+                const showSalesOrderModal = ref(false);
+                const soForm = reactive({ contactId: '', warehouseId: '', items: [], selectedStockId: '', selectedQty: 0 });
+                const salesOrderTabs = [
+                    { name: 'New Orders', status: 'New Order' },
+                    { name: 'Approved', status: 'Approved' },
+                    { name: 'Dispatched', status: 'Dispatched' },
+                    { name: 'Delivered', status: 'Delivered' }
+                ];
+                const currentSalesOrderTab = ref('New Order');
+
+                const purchaseOrders = ref([]);
+                const showPurchaseOrderModal = ref(false);
+                const poForm = reactive({ contactId: '', warehouseId: '', items: [], selectedSku: '', selectedRackId: '', selectedQty: 0 });
+                const purchaseOrderTabs = [
+                    { name: 'Pending', status: 'Pending' },
+                    { name: 'Received', status: 'Received' }
+                ];
+                const currentPurchaseOrderTab = ref('Pending');
+                
+                // Notification state
+                const notification = reactive({ show: false, message: '', type: 'success' });
+
+                // Delete Confirmation
+                const deleteConfirmation = reactive({
+                    show: false,
+                    type: '',
+                    id: '',
+                    itemName: '',
+                    safeguard: null
+                });
+
+                // Filters
+                const filterName = ref('');
+                const filterComposition = ref('');
+                const filterBrand = ref('');
+                const filterProductNumber = ref('');
+
+                // --- Firebase Path Helpers ---
+                const privatePath = (collectionName) => `artifacts/${appId}/users/${userId.value}/${collectionName}`;
+                const publicPath = (collectionName) => `artifacts/${appId}/public/data/${collectionName}`;
+
+                // --- Computed Properties ---
+                const filteredProducts = computed(() => {
+                    return products.value.filter(product => {
+                        const nameMatch = product.name.toLowerCase().includes(filterName.value.toLowerCase());
+                        const compMatch = (product.composition || '').toLowerCase().includes(filterComposition.value.toLowerCase());
+                        const brandMatch = (product.brand || '').toLowerCase().includes(filterBrand.value.toLowerCase());
+                        const numMatch = (product.productNumber || '').toLowerCase().includes(filterProductNumber.value.toLowerCase());
+                        return nameMatch && compMatch && brandMatch && numMatch;
+                    });
+                });
+
+                const filteredStockLevels = computed(() => {
+                    return stockLevels.value.filter(stock => {
+                        const product = products.value.find(p => p.sku === stock.sku);
+                        if (!product) return false;
+                        const nameMatch = product.name.toLowerCase().includes(filterName.value.toLowerCase());
+                        const compMatch = (product.composition || '').toLowerCase().includes(filterComposition.value.toLowerCase());
+                        const brandMatch = (product.brand || '').toLowerCase().includes(filterBrand.value.toLowerCase());
+                        const numMatch = (product.productNumber || '').toLowerCase().includes(filterProductNumber.value.toLowerCase());
+                        return nameMatch && compMatch && brandMatch && numMatch;
+                    });
+                });
+
+                const soFormTotal = computed(() => {
+                    return soForm.items.reduce((total, item) => total + item.total, 0);
+                });
+
+                const poFormTotal = computed(() => {
+                    return poForm.items.reduce((total, item) => total + item.total, 0);
+                });
+
+                const availableStockForSO = computed(() => {
+                    if (!soForm.warehouseId) return [];
+                    return stockLevels.value
+                        .filter(stock => stock.warehouseId === soForm.warehouseId && stock.quantity > 0)
+                        .map(stock => {
+                            const product = products.value.find(p => p.sku === stock.sku);
+                            const rack = racks.value.find(r => r.id === stock.rackId);
+                            return {
+                                ...stock,
+                                productName: product ? product.name : 'Unknown',
+                                productBrand: product ? product.brand : '',
+                                rackName: rack ? rack.name : 'Unknown'
+                            };
+                        });
+                });
+                
+                const availableRacksForPO = computed(() => {
+                    if (!poForm.warehouseId) return [];
+                    return racks.value.filter(r => r.warehouseId === poForm.warehouseId);
+                });
+
+                // --- Helper Functions ---
+                const showNotification = (type, message) => {
+                    notification.type = type;
+                    notification.message = message;
+                    notification.show = true;
+                    setTimeout(() => {
+                        notification.show = false;
+                    }, 3000);
+                };
+
+                const formatCurrency = (value) => {
+                    if (typeof value !== 'number') value = 0;
+                    return value.toFixed(2);
+                };
+
+                const getProductData = (sku, field) => {
+                    const product = products.value.find(p => p.sku === sku);
+                    if (product) {
+                        return product[field] || (field === 'name' ? 'Unknown SKU' : 'N/A');
+                    }
+                    return (field === 'name' ? 'Unknown SKU' : 'N/A');
+                };
+                
+                const getProductName = (sku) => getProductData(sku, 'name');
+                const getProductComposition = (sku) => getProductData(sku, 'composition');
+                const getProductBrand = (sku) => getProductData(sku, 'brand');
+                const getProductNumber = (sku) => getProductData(sku, 'productNumber');
+
+
+                const getContactName = (id) => {
+                    const contact = contacts.value.find(c => c.id === id);
+                    return contact ? contact.name : 'Unknown Contact';
+                };
+
+                const getWarehouseName = (id) => {
+                    const warehouse = warehouses.value.find(w => w.id === id);
+                    return warehouse ? warehouse.name : 'Unknown Warehouse';
+                };
+                
+                const getRackName = (id) => {
+                    const rack = racks.value.find(r => r.id === id);
+                    return rack ? rack.name : 'Unknown Rack';
+                };
+
+                const getSalesOrdersByStatus = (status) => {
+                    return salesOrders.value.filter(order => order.status === status);
+                };
+
+                const getPurchaseOrdersByStatus = (status) => {
+                    return purchaseOrders.value.filter(order => order.status === status);
+                };
+
+                const resetContactForm = () => {
+                    contactForm.name = '';
+                    contactForm.address = '';
+                    contactForm.phone = '';
+                    contactForm.gst = '';
+                    contactForm.pincode = '';
+                    contactForm.state = '';
+                    contactForm.country = '';
+                    contactForm.type = '';
+                    contactForm.salePriceType = '';
+                };
+
+                const resetProductForm = () => {
+                    productForm.sku = '';
+                    productForm.name = '';
+                    productForm.brand = '';
+                    productForm.productNumber = '';
+                    productForm.colourNumber = '';
+                    productForm.composition = '';
+                    productForm.wholesalePrice = 0;
+                    productForm.mrp = 0;
+                };
+
+                const resetStockForm = () => {
+                    stockForm.warehouseId = '';
+                    stockForm.rackId = '';
+                    stockForm.sku = '';
+                    stockForm.quantity = 0;
+                };
+
+                const resetWarehouseForm = () => {
+                    warehouseForm.name = '';
+                };
+                
+                const resetRackForm = () => {
+                    rackForm.name = '';
+                };
+
+                const resetSOForm = () => {
+                    soForm.contactId = '';
+                    soForm.warehouseId = '';
+                    soForm.items = [];
+                    soForm.selectedStockId = '';
+                    soForm.selectedQty = 0;
+                };
+                
+                const resetPOForm = () => {
+                    poForm.contactId = '';
+                    poForm.warehouseId = '';
+                    poForm.items = [];
+                    poForm.selectedSku = '';
+                    poForm.selectedRackId = '';
+                    poForm.selectedQty = 0;
+                };
+
+                // --- Firestore Operations (CRUD) ---
+
+                // Contact Handlers
+                const handleAddContact = async () => {
+                    if (!contactForm.name || !contactForm.type || !contactForm.salePriceType) return;
+                    try {
+                        const docRef = await addDoc(collection(db, privatePath('contacts')), { ...contactForm });
+                        showNotification('success', 'Contact added successfully!');
+                        resetContactForm();
+                    } catch (e) {
+                        console.error("Error adding contact: ", e);
+                        showNotification('error', 'Failed to add contact.');
+                    }
+                };
+                
+                const handleContactFileUpload = (event) => {
+                    const file = event.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = async (e) => {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+                        if (jsonData.length === 0) {
+                            showNotification('error', 'File is empty.');
+                            return;
+                        }
+                        
+                        // Check header
+                        const headers = Object.keys(jsonData[0]);
+                        if (!headers.includes('name') || !headers.includes('type')) {
+                            showNotification('error', 'File must have `name` and `type` columns.');
+                            return;
+                        }
+
+                        try {
+                            const batch = writeBatch(db);
+                            jsonData.forEach(item => {
+                                const newContactRef = doc(collection(db, privatePath('contacts')));
+                                batch.set(newContactRef, {
+                                    name: item.name || 'No Name',
+                                    type: (item.type === 'Client' || item.type === 'Supplier') ? item.type : 'Client',
+                                    address: item.address || '',
+                                    phone: item.phone || '',
+                                    gst: item.gst || '',
+                                    pincode: item.pincode || '',
+                                    state: item.state || '',
+                                    country: item.country || '',
+                                    salePriceType: (item.salePriceType === 'MRP' || item.salePriceType === 'Wholesale Price') ? item.salePriceType : 'MRP'
+                                });
+                            });
+                            await batch.commit();
+                            showNotification('success', `Successfully uploaded ${jsonData.length} contacts!`);
+                        } catch (e) {
+                            console.error("Error batch uploading contacts: ", e);
+                            showNotification('error', 'Error uploading contacts.');
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                };
+
+                // Warehouse Handlers
+                const handleAddWarehouse = async () => {
+                    if (!warehouseForm.name) return;
+                    try {
+                        await addDoc(collection(db, privatePath('warehouses')), { ...warehouseForm });
+                        showNotification('success', 'Warehouse added!');
+                        resetWarehouseForm();
+                    } catch (e) {
+                        console.error("Error adding warehouse: ", e);
+                        showNotification('error', 'Failed to add warehouse.');
+                    }
+                };
+                
+                const selectWarehouse = (warehouse) => {
+                    selectedWarehouse.value = warehouse;
+                    rackForm.name = '';
+                };
+                
+                // Rack Handlers
+                const handleAddRack = async () => {
+                    if (!rackForm.name || !selectedWarehouse.value) return;
+                    try {
+                        await addDoc(collection(db, privatePath('racks')), {
+                            name: rackForm.name,
+                            warehouseId: selectedWarehouse.value.id
+                        });
+                        showNotification('success', 'Rack added!');
+                        resetRackForm();
+                    } catch (e) {
+                        console.error("Error adding rack: ", e);
+                        showNotification('error', 'Failed to add rack.');
+                    }
+                };
+
+                // Product Handlers
+                const handleAddProduct = async () => {
+                    if (!productForm.sku || !productForm.name) return;
+                    
+                    // Check for unique SKU
+                    const q = query(collection(db, privatePath('products')), where("sku", "==", productForm.sku));
+                    const querySnapshot = await getDocs(q);
+                    if (!querySnapshot.empty) {
+                        showNotification('error', 'SKU already exists.');
+                        return;
+                    }
+
+                    try {
+                        await addDoc(collection(db, privatePath('products')), { ...productForm });
+                        showNotification('success', 'Product added!');
+                        resetProductForm();
+                    } catch (e) {
+                        console.error("Error adding product: ", e);
+                        showNotification('error', 'Failed to add product.');
+                    }
+                };
+                
+                const handleProductFileUpload = (event) => {
+                    const file = event.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = async (e) => {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+                        if (jsonData.length === 0) {
+                            showNotification('error', 'File is empty.');
+                            return;
+                        }
+
+                        // Check header
+                        if (!Object.keys(jsonData[0]).includes('sku')) {
+                            showNotification('error', 'File must have a `sku` column.');
+                            return;
+                        }
+
+                        try {
+                            const batch = writeBatch(db);
+                            const q = collection(db, privatePath('products'));
+                            const querySnapshot = await getDocs(q);
+                            const existingProducts = {};
+                            querySnapshot.forEach(doc => {
+                                existingProducts[doc.data().sku] = doc.id;
+                            });
+
+                            jsonData.forEach(item => {
+                                const productData = {
+                                    sku: item.sku,
+                                    name: item.name || 'No Name',
+                                    brand: item.brand || '',
+                                    productNumber: item.productNumber || '',
+                                    colourNumber: item.colourNumber || '',
+                                    composition: item.composition || '',
+                                    wholesalePrice: parseFloat(item.wholesalePrice) || 0,
+                                    mrp: parseFloat(item.mrp) || 0,
+                                };
+
+                                if (existingProducts[item.sku]) {
+                                    // Update existing product
+                                    const docRef = doc(db, privatePath('products'), existingProducts[item.sku]);
+                                    batch.set(docRef, productData, { merge: true });
+                                } else {
+                                    // Add new product
+                                    const newDocRef = doc(collection(db, privatePath('products')));
+                                    batch.set(newDocRef, productData);
+                                }
+                            });
+
+                            await batch.commit();
+                            showNotification('success', `Successfully processed ${jsonData.length} products!`);
+                        } catch (e) {
+                            console.error("Error batch uploading products: ", e);
+                            showNotification('error', 'Error uploading products.');
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                };
+
+                // Stock Handlers
+                const handleAddStock = async () => {
+                    if (!stockForm.warehouseId || !stockForm.rackId || !stockForm.sku || !stockForm.quantity) return;
+                    
+                    try {
+                        // Check if stock item already exists
+                        const q = query(collection(db, privatePath('stock')), 
+                            where("warehouseId", "==", stockForm.warehouseId),
+                            where("rackId", "==", stockForm.rackId),
+                            where("sku", "==", stockForm.sku)
+                        );
+                        
+                        const querySnapshot = await getDocs(q);
+                        
+                        if (querySnapshot.empty) {
+                            // Add new stock item
+                            await addDoc(collection(db, privatePath('stock')), { ...stockForm });
+                            showNotification('success', 'Stock added!');
+                        } else {
+                            // Update existing stock item
+                            const docRef = doc(db, privatePath('stock'), querySnapshot.docs[0].id);
+                            await updateDoc(docRef, {
+                                quantity: stockForm.quantity
+                            });
+                            showNotification('success', 'Stock updated!');
+                        }
+                        resetStockForm();
+                    } catch (e) {
+                        console.error("Error adding/updating stock: ", e);
+                        showNotification('error', 'Failed to update stock.');
+                    }
+                };
+                
+                const handleStockFileUpload = (event) => {
+                    const file = event.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = async (e) => {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+                        if (jsonData.length === 0) {
+                            showNotification('error', 'File is empty.');
+                            return;
+                        }
+                        
+                        const headers = Object.keys(jsonData[0]);
+                        if (!headers.includes('sku') || !headers.includes('warehouseId') || !headers.includes('rackId') || !headers.includes('quantity')) {
+                            showNotification('error', 'File must have `sku`, `warehouseId`, `rackId` and `quantity` columns.');
+                            return;
+                        }
+
+                        try {
+                            await runTransaction(db, async (transaction) => {
+                                for (const item of jsonData) {
+                                    const qty = parseFloat(item.quantity);
+                                    if (isNaN(qty)) continue;
+                                    
+                                    const q = query(collection(db, privatePath('stock')), 
+                                        where("warehouseId", "==", item.warehouseId),
+                                        where("rackId", "==", item.rackId),
+                                        where("sku", "==", item.sku)
+                                    );
+                                    
+                                    const querySnapshot = await getDocs(q);
+                                    
+                                    if (querySnapshot.empty) {
+                                        // Add new stock item
+                                        const newStockRef = doc(collection(db, privatePath('stock')));
+                                        transaction.set(newStockRef, {
+                                            warehouseId: item.warehouseId,
+                                            rackId: item.rackId,
+                                            sku: item.sku,
+                                            quantity: qty
+                                        });
+                                    } else {
+                                        // Update existing stock item
+                                        const docRef = doc(db, privatePath('stock'), querySnapshot.docs[0].id);
+                                        transaction.update(docRef, { quantity: qty });
+                                    }
+                                }
+                            });
+                            showNotification('success', `Successfully processed ${jsonData.length} stock items!`);
+                        } catch (e) {
+                            console.error("Error batch uploading stock: ", e);
+                            showNotification('error', 'Error uploading stock.');
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                };
+
+                // --- Sales Order (SO) Handlers ---
+                const openSalesOrderModal = () => {
+                    resetSOForm();
+                    showSalesOrderModal.value = true;
+                };
+
+                const addProductToSO = () => {
+                    const stockItem = stockLevels.value.find(s => s.id === soForm.selectedStockId);
+                    if (!stockItem) {
+                        showNotification('error', 'Selected stock item not found.');
+                        return;
+                    }
+                    
+                    const product = products.value.find(p => p.sku === stockItem.sku);
+                    const client = contacts.value.find(c => c.id === soForm.contactId);
+                    
+                    if (!product || !client) {
+                        showNotification('error', 'Client or Product data missing.');
+                        return;
+                    }
+
+                    // Determine price based on client's price type
+                    let salePrice;
+                    if (client.salePriceType === 'Wholesale Price') {
+                        salePrice = product.wholesalePrice || 0;
+                    } else {
+                        // Default to MRP
+                        salePrice = product.mrp || 0;
+                    }
+
+                    // Check if this *exact* stock item (from this rack) is already in the list
+                    const existingItem = soForm.items.find(item => item.stockId === stockItem.id);
+                    
+                    const newTotalQty = (existingItem ? existingItem.quantity : 0) + soForm.selectedQty;
+                    
+                    // Check against available stock
+                    if (newTotalQty > stockItem.quantity) {
+                        showNotification('error', `Not enough stock. Only ${formatCurrency(stockItem.quantity)} m available in ${getRackName(stockItem.rackId)}.`);
+                        return;
+                    }
+
+                    if (existingItem) {
+                        existingItem.quantity = newTotalQty;
+                        existingItem.salePrice = salePrice; // Update price in case client changed
+                        existingItem.total = existingItem.quantity * existingItem.salePrice;
+                    } else {
+                        soForm.items.push({
+                            stockId: stockItem.id, // Link to the specific stock item
+                            sku: stockItem.sku,
+                            rackId: stockItem.rackId,
+                            name: product.name,
+                            brand: product.brand || '',
+                            quantity: soForm.selectedQty,
+                            salePrice: salePrice,
+                            total: soForm.selectedQty * salePrice
+                        });
+                    }
+                    
+                    // Reset selection
+                    soForm.selectedStockId = '';
+                    soForm.selectedQty = 0;
+                };
+
+                const removeSOItem = (index) => {
+                    soForm.items.splice(index, 1);
+                };
+
+                const updateSOTotal = (index) => {
+                    const item = soForm.items[index];
+                    item.total = item.quantity * item.salePrice;
+                };
+
+                const handleCreateSO = async () => {
+                    if (!soForm.contactId || !soForm.warehouseId || soForm.items.length === 0) {
+                        showNotification('error', 'Please fill all fields and add items.');
+                        return;
+                    }
+
+                    try {
+                        const orderData = {
+                            contactId: soForm.contactId,
+                            warehouseId: soForm.warehouseId,
+                            items: soForm.items,
+                            totalAmount: soFormTotal.value,
+                            status: 'New Order',
+                            createdAt: Date.now()
+                        };
+                        await addDoc(collection(db, privatePath('salesOrders')), orderData);
+                        showNotification('success', 'Sales Order created!');
+                        showSalesOrderModal.value = false;
+                    } catch (e) {
+                        console.error("Error creating sales order: ", e);
+                        showNotification('error', 'Failed to create sales order.');
+                    }
+                };
+
+                const approveSalesOrder = async (order) => {
+                    try {
+                        await runTransaction(db, async (transaction) => {
+                            // 1. Check stock for every item
+                            for (const item of order.items) {
+                                const stockDocRef = doc(db, privatePath('stock'), item.stockId);
+                                const stockDoc = await transaction.get(stockDocRef);
+                                if (!stockDoc.exists()) {
+                                    throw new Error(`Stock item ${item.name} not found.`);
+                                }
+                                const currentStock = stockDoc.data().quantity;
+                                if (currentStock < item.quantity) {
+                                    throw new Error(`Insufficient stock for ${item.name}. Available: ${formatCurrency(currentStock)} m, Required: ${formatCurrency(item.quantity)} m.`);
+                                }
+                            }
+                            
+                            // 2. All checks passed, update stock
+                            for (const item of order.items) {
+                                const stockDocRef = doc(db, privatePath('stock'), item.stockId);
+                                const stockDoc = await transaction.get(stockDocRef); // Re-get for transaction
+                                const newQuantity = stockDoc.data().quantity - item.quantity;
+                                transaction.update(stockDocRef, { quantity: newQuantity });
+                            }
+                            
+                            // 3. Update order status
+                            const orderDocRef = doc(db, privatePath('salesOrders'), order.id);
+                            transaction.update(orderDocRef, { status: 'Approved' });
+                        });
+                        showNotification('success', 'Order Approved! Stock updated.');
+                    } catch (e) {
+                        console.error("Error approving order: ", e);
+                        showNotification('error', e.message);
+                    }
+                };
+
+                const updateSalesOrderStatus = async (orderId, newStatus) => {
+                    try {
+                        const orderDocRef = doc(db, privatePath('salesOrders'), orderId);
+                        await updateDoc(orderDocRef, { status: newStatus });
+                        showNotification('success', `Order status updated to ${newStatus}.`);
+                    } catch (e) {
+                        console.error("Error updating order status: ", e);
+                        showNotification('error', 'Failed to update order status.');
+                    }
+                };
+                
+                // --- Purchase Order (PO) Handlers ---
+                const openPurchaseOrderModal = () => {
+                    resetPOForm();
+                    showPurchaseOrderModal.value = true;
+                };
+                
+                const addProductToPO = () => {
+                    const product = products.value.find(p => p.sku === poForm.selectedSku);
+                    if (!product) {
+                        showNotification('error', 'Product not found.');
+                        return;
+                    }
+
+                    // Check if this product/rack combo is already in the list
+                    const existingItem = poForm.items.find(item => item.sku === product.sku && item.rackId === poForm.selectedRackId);
+                    
+                    const purchasePrice = 0; // Default to 0, user must enter
+                    
+                    if (existingItem) {
+                        existingItem.quantity += poForm.selectedQty;
+                        existingItem.total = existingItem.quantity * existingItem.purchasePrice;
+                    } else {
+                        poForm.items.push({
+                            sku: product.sku,
+                            rackId: poForm.selectedRackId,
+                            name: product.name,
+                            brand: product.brand || '',
+                            quantity: poForm.selectedQty,
+                            purchasePrice: purchasePrice,
+                            total: 0
+                        });
+                    }
+                    
+                    // Reset selection
+                    poForm.selectedSku = '';
+                    poForm.selectedRackId = '';
+                    poForm.selectedQty = 0;
+                };
+                
+                const removePOItem = (index) => {
+                    poForm.items.splice(index, 1);
+                };
+
+                const updatePOTotal = (index) => {
+                    const item = poForm.items[index];
+                    item.total = item.quantity * item.purchasePrice;
+                };
+                
+                const handleCreatePO = async () => {
+                    if (!poForm.contactId || !poForm.warehouseId || poForm.items.length === 0) {
+                        showNotification('error', 'Please fill all fields and add items.');
+                        return;
+                    }
+
+                    try {
+                        const orderData = {
+                            contactId: poForm.contactId,
+                            warehouseId: poForm.warehouseId,
+                            items: poForm.items,
+                            totalAmount: poFormTotal.value,
+                            status: 'Pending',
+                            createdAt: Date.now()
+                        };
+                        await addDoc(collection(db, privatePath('purchaseOrders')), orderData);
+                        showNotification('success', 'Purchase Order created!');
+                        showPurchaseOrderModal.value = false;
+                    } catch (e) {
+                        console.error("Error creating purchase order: ", e);
+                        showNotification('error', 'Failed to create purchase order.');
+                    }
+                };
+                
+                const receivePurchaseOrder = async (order) => {
+                    try {
+                        await runTransaction(db, async (transaction) => {
+                            // 1. Add/Update stock for every item
+                            for (const item of order.items) {
+                                const q = query(collection(db, privatePath('stock')),
+                                    where("warehouseId", "==", order.warehouseId),
+                                    where("rackId", "==", item.rackId),
+                                    where("sku", "==", item.sku)
+                                );
+                                
+                                const stockSnapshot = await getDocs(q);
+                                
+                                if (stockSnapshot.empty) {
+                                    // This is a new stock item
+                                    const newStockRef = doc(collection(db, privatePath('stock')));
+                                    transaction.set(newStockRef, {
+                                        warehouseId: order.warehouseId,
+                                        rackId: item.rackId,
+                                        sku: item.sku,
+                                        quantity: item.quantity
+                                    });
+                                } else {
+                                    // This stock item already exists, update its quantity
+                                    const stockDocRef = stockSnapshot.docs[0].ref;
+                                    const stockDoc = await transaction.get(stockDocRef);
+                                    const newQuantity = stockDoc.data().quantity + item.quantity;
+                                    transaction.update(stockDocRef, { quantity: newQuantity });
+                                }
+                            }
+                            
+                            // 2. Update order status
+                            const orderDocRef = doc(db, privatePath('purchaseOrders'), order.id);
+                            transaction.update(orderDocRef, { status: 'Received' });
+                        });
+                        showNotification('success', 'Stock Received! Inventory updated.');
+                    } catch (e) {
+                        console.error("Error receiving stock: ", e);
+                        showNotification('error', 'Failed to receive stock.');
+                    }
+                };
+
+                // --- Delete Handlers ---
+                const confirmDelete = async (type, id, itemName) => {
+                    deleteConfirmation.type = type;
+                    deleteConfirmation.id = id;
+                    deleteConfirmation.itemName = itemName.length > 50 ? `${itemName.slice(0, 50)}...` : itemName;
+                    deleteConfirmation.safeguard = null; // Reset safeguard
+                    
+                    // Check for safeguards
+                    try {
+                        if (type === 'contact') {
+                            const soQuery = query(collection(db, privatePath('salesOrders')), where("contactId", "==", id));
+                            const poQuery = query(collection(db, privatePath('purchaseOrders')), where("contactId", "==", id));
+                            const [soSnapshot, poSnapshot] = await Promise.all([getDocs(soQuery), getDocs(poQuery)]);
+                            if (!soSnapshot.empty || !poSnapshot.empty) {
+                                deleteConfirmation.safeguard = 'Cannot delete: Contact is linked to existing orders.';
+                            }
+                        } else if (type === 'product') {
+                            const sku = products.value.find(p => p.id === id)?.sku;
+                            if (sku) {
+                                const stockQuery = query(collection(db, privatePath('stock')), where("sku", "==", sku));
+                                const stockSnapshot = await getDocs(stockQuery);
+                                // This is a simplified check. A full check would query all order items arrays.
+                                if (!stockSnapshot.empty) { 
+                                    deleteConfirmation.safeguard = 'Cannot delete: Product exists in stock.';
+                                }
+                                // A full implementation would also check soOrders.items and poOrders.items arrays.
+                            }
+                        } else if (type === 'rack') {
+                            const stockQuery = query(collection(db, privatePath('stock')), where("rackId", "==", id));
+                            const stockSnapshot = await getDocs(stockQuery);
+                            if (!stockSnapshot.empty) {
+                                deleteConfirmation.safeguard = 'Cannot delete: Rack contains stock items.';
+                            }
+                        }
+                    } catch (e) {
+                        console.error("Safeguard check failed:", e);
+                        deleteConfirmation.safeguard = 'Error checking for dependencies.';
+                    }
+
+                    deleteConfirmation.show = true;
+                };
+                
+                const executeDelete = async () => {
+                    const { type, id } = deleteConfirmation;
+                    if (!type || !id) return;
+
+                    let collectionName = '';
+                    if (type === 'contact') collectionName = 'contacts';
+                    else if (type === 'product') collectionName = 'products';
+                    else if (type === 'stock') collectionName = 'stock';
+                    else if (type === 'salesOrder') collectionName = 'salesOrders';
+                    else if (type === 'purchaseOrder') collectionName = 'purchaseOrders';
+                    else if (type === 'rack') collectionName = 'racks';
+                    
+                    if (!collectionName) {
+                        showNotification('error', 'Unknown delete type.');
+                        return;
+                    }
+
+                    try {
+                        await deleteDoc(doc(db, privatePath(collectionName), id));
+                        showNotification('success', `${type} deleted successfully.`);
+                    } catch (e) {
+                        console.error(`Error deleting ${type}: `, e);
+                        showNotification('error', `Failed to delete ${type}.`);
+                    } finally {
+                        deleteConfirmation.show = false;
+                        deleteConfirmation.id = '';
+                        deleteConfirmation.type = '';
+                        deleteConfirmation.itemName = '';
+                    }
+                };
+
+                // --- Login ---
+                const handleLogin = () => {
+                    if (loginForm.username === 'bellezza' && loginForm.password === 'bellezza') {
+                        isAuthenticated.value = true;
+                        loginError.value = '';
+                        localStorage.setItem('bellezza_auth', 'true'); // Persist login
+                    } else {
+                        loginError.value = 'Invalid username or password.';
+                    }
+                };
+
+                // --- Authentication & Data Loading ---
+                const setupAuthListener = () => {
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            console.log("User is signed in:", user.uid);
+                            userId.value = user.uid;
+                            // Now that we have a user, set up data listeners
+                            setupDataListeners();
+                        } else {
+                            console.log("User is signed out.");
+                            userId.value = null;
+                            isLoading.value = false;
+                        }
+                    });
+                };
+
+                const setupDataListeners = () => {
+                    if (!userId.value) return;
+                    
+                    const collectionsToWatch = [
+                        { name: 'contacts', ref: contacts },
+                        { name: 'warehouses', ref: warehouses },
+                        { name: 'racks', ref: racks },
+                        { name: 'products', ref: products },
+                        { name: 'stock', ref: stockLevels },
+                        { name: 'salesOrders', ref: salesOrders },
+                        { name: 'purchaseOrders', ref: purchaseOrders },
+                    ];
+                    
+                    try {
+                        collectionsToWatch.forEach(col => {
+                            const q = query(collection(db, privatePath(col.name)));
+                            onSnapshot(q, (querySnapshot) => {
+                                col.ref.value = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                                
+                                // Specific logic for salesOrders to add 'expanded' property
+                                if (col.name === 'salesOrders' || col.name === 'purchaseOrders') {
+                                    col.ref.value = col.ref.value.map(order => ({ ...order, expanded: false }));
+                                }
+                            }, (error) => {
+                                console.error(`Error listening to ${col.name}: `, error);
+                                showNotification('error', `Failed to load ${col.name}.`);
+                            });
+                        });
+                        
+                        isLoading.value = false;
+
+                    } catch (e) {
+                        console.error("Error setting up listeners: ", e);
+                        showNotification('error', 'Failed to load application data.');
+                        isLoading.value = false;
+                    }
+                };
+
+                // --- onMounted ---
+                onMounted(async () => {
+                    // Check for persisted login
+                    if (localStorage.getItem('bellezza_auth') === 'true') {
+                        isAuthenticated.value = true;
+                    }
+
+                    if (!db || !auth) {
+                        showNotification('error', 'Firebase connection failed. Please refresh.');
+                        isLoading.value = false;
+                        return;
+                    }
+
+                    try {
+                        const token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                        if (token) {
+                            await signInWithCustomToken(auth, token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                        setupAuthListener();
+                    } catch (e) {
+                        console.error("Authentication error: ", e);
+                        showNotification('error', 'Authentication failed.');
+                        isLoading.value = false;
+                    }
+                });
+                
+                // --- Watchers ---
+                watch(currentView, () => {
+                    // Reset filters when changing views
+                    filterName.value = '';
+                    filterComposition.value = '';
+                    filterBrand.value = '';
+                    filterProductNumber.value = '';
+                    selectedWarehouse.value = null;
+                });
+
+                return {
+                    // State
+                    isLoading,
+                    isAuthenticated,
+                    loginForm,
+                    loginError,
+                    currentView,
+                    navigation,
+                    contacts,
+                    contactForm,
+                    clients,
+                    suppliers,
+                    warehouses,
+                    warehouseForm,
+                    racks,
+                    rackForm,
+                    selectedWarehouse,
+                    selectedWarehouseRacks,
+                    products,
+                    productForm,
+                    stockLevels,
+                    stockForm,
+                    stockFormRacks,
+                    salesOrders,
+                    showSalesOrderModal,
+                    soForm,
+                    salesOrderTabs,
+                    currentSalesOrderTab,
+                    purchaseOrders,
+                    showPurchaseOrderModal,
+                    poForm,
+                    purchaseOrderTabs,
+                    currentPurchaseOrderTab,
+                    notification,
+                    deleteConfirmation,
+                    filterName,
+                    filterComposition,
+                    filterBrand,
+                    filterProductNumber,
+
+                    // Computed
+                    filteredProducts,
+                    filteredStockLevels,
+                    soFormTotal,
+                    poFormTotal,
+                    availableStockForSO,
+                    availableRacksForPO,
+
+                    // Methods
+                    handleLogin,
+                    showNotification,
+                    formatCurrency,
+                    getProductName,
+                    getProductComposition,
+                    getProductBrand,
+                    getProductNumber,
+                    getContactName,
+                    getWarehouseName,
+                    getRackName,
+                    getSalesOrdersByStatus,
+                    getPurchaseOrdersByStatus,
+                    
+                    // CRUD
+                    handleAddContact,
+                    handleContactFileUpload,
+                    handleAddWarehouse,
+                    selectWarehouse,
+                    handleAddRack,
+                    handleAddProduct,
+                    handleProductFileUpload,
+                    handleAddStock,
+                    handleStockFileUpload,
+                    
+                    // Sales Orders
+                    openSalesOrderModal,
+                    addProductToSO,
+                    removeSOItem,
+                    updateSOTotal,
+                    handleCreateSO,
+                    approveSalesOrder,
+                    updateSalesOrderStatus,
+                    
+                    // Purchase Orders
+                    openPurchaseOrderModal,
+                    addProductToPO,
+                    removePOItem,
+                    updatePOTotal,
+                    handleCreatePO,
+                    receivePurchaseOrder,
+
+                    // Delete
+                    confirmDelete,
+                    executeDelete,
+                };
+            }
+        }).mount('#app');
+
+    </script>
+</body>
+</html>
+
